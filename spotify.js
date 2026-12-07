@@ -3,6 +3,8 @@
 
   const form = document.getElementById("spotifyForm");
   const input = document.getElementById("spotifyUrl");
+  const searchForm = document.getElementById("spotifySearchForm");
+  const searchInput = document.getElementById("spotifySearch");
   const entriesNode = document.getElementById("spotifyEntries");
   const status = document.getElementById("spotifyStatus");
   const featuredNode = document.getElementById("spotifyFeatured");
@@ -21,21 +23,28 @@
   ];
 
   function parseSpotifyLink(value) {
-    try {
-      const url = new URL(value.trim());
-      if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "open.spotify.com") return null;
-      const parts = url.pathname.split("/").filter(Boolean);
-      if (parts[0] === "embed") parts.shift();
-      const [type, id] = parts;
-      if (!supportedTypes.has(type) || !spotifyId.test(id || "")) return null;
-      return {
-        type,
-        id,
-        url: "https://open.spotify.com/" + type + "/" + id
-      };
-    } catch (_) {
-      return null;
+    const text = value.trim();
+    const uri = /^spotify:(track|album|playlist):([A-Za-z0-9]{22})$/.exec(text);
+    let type;
+    let id;
+    if (uri) {
+      [, type, id] = uri;
+    } else {
+      try {
+        const url = new URL(text);
+        if (url.protocol !== "https:" || url.host !== "open.spotify.com" || url.username || url.password) return null;
+        const parts = url.pathname.split("/").filter(Boolean);
+        if (/^intl-[a-z]{2,3}$/.test(parts[0])) parts.shift();
+        if (parts[0] === "embed") parts.shift();
+        if (parts.length !== 2) return null;
+        [type, id] = parts;
+      } catch {
+        return null;
+      }
     }
+
+    if (!supportedTypes.has(type) || !spotifyId.test(id)) return null;
+    return { type, id, url: "https://open.spotify.com/" + type + "/" + id };
   }
 
   function readEntries() {
@@ -50,12 +59,13 @@
 
   let entries = readEntries();
 
-  function saveEntries() {
+  function saveEntries(nextEntries) {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(entries));
+      localStorage.setItem(storageKey, JSON.stringify(nextEntries));
+      entries = nextEntries;
       return true;
-    } catch (_) {
-      status.textContent = "Browser storage is full. Remove a Spotify link and try again.";
+    } catch {
+      status.textContent = "Spotify links could not be saved in this browser.";
       return false;
     }
   }
@@ -88,7 +98,7 @@
       frame.setAttribute("frameborder", "0");
       const link = document.createElement("a");
       link.className = "spotify-open";
-      link.href = item.url;
+      link.href = entry.url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = "Open on Spotify";
@@ -129,8 +139,7 @@
       remove.textContent = "Remove";
       remove.setAttribute("aria-label", "Remove Spotify " + entry.type + " link");
       remove.addEventListener("click", () => {
-        entries = entries.filter(item => item.url !== entry.url);
-        if (saveEntries()) {
+        if (saveEntries(entries.filter(item => item.url !== entry.url))) {
           renderEntries();
           status.textContent = "Spotify link removed from this browser.";
         }
@@ -142,28 +151,57 @@
       add.textContent = "＋ Add to playlist";
       add.addEventListener("click", () => addToAfroVibe(entry.url, "Spotify " + entry.type));
       actions.append(add, remove);
-      card.append(frame, actions);
+      const link = document.createElement("a");
+      link.className = "spotify-open";
+      link.href = entry.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Open on Spotify";
+      card.append(frame, link, actions);
       entriesNode.append(card);
     });
   }
 
+  searchForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    const query = searchInput.value.trim();
+    if (query) {
+      window.open("https://open.spotify.com/search/" + encodeURIComponent(query), "_blank", "noopener,noreferrer");
+    }
+  });
+
   form.addEventListener("submit", event => {
     event.preventDefault();
-    const entry = parseSpotifyLink(input.value);
-    if (!entry) {
-      status.textContent = "Paste a Spotify track, album, or playlist link from open.spotify.com.";
+    const known = new Set(entries.map(entry => entry.url));
+    const added = [];
+    const invalid = [];
+    let duplicateCount = 0;
+    for (const value of input.value.trim().split(/\s+/).filter(Boolean)) {
+      const entry = parseSpotifyLink(value);
+      if (!entry) {
+        invalid.push(value);
+      } else if (known.has(entry.url)) {
+        duplicateCount++;
+      } else {
+        known.add(entry.url);
+        added.push(entry);
+      }
+    }
+
+    if (!added.length) {
+      status.textContent = duplicateCount && !invalid.length
+        ? "These Spotify links are already saved in this browser."
+        : "Paste a valid Spotify track, album, or playlist link or URI.";
       return;
     }
-    if (entries.some(item => item.url === entry.url)) {
-      status.textContent = "That Spotify link is already in this browser.";
-      return;
-    }
-    entries.push(entry);
-    if (saveEntries()) {
-      input.value = "";
-      renderEntries();
-      status.textContent = "Added an official Spotify player. Press play in the player to listen.";
-    }
+
+    if (!saveEntries([...entries, ...added])) return;
+    input.value = invalid.join("\n");
+    renderEntries();
+    const summary = ["Added " + added.length + " Spotify " + (added.length === 1 ? "item." : "items.")];
+    if (duplicateCount) summary.push(duplicateCount + " already saved.");
+    if (invalid.length) summary.push(invalid.length + " invalid " + (invalid.length === 1 ? "entry remains above." : "entries remain above."));
+    status.textContent = summary.join(" ");
   });
 
   window.addEventListener("afrovibe:spotify-focus", event => {

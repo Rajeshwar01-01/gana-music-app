@@ -4,6 +4,10 @@ A browser-based music app with a neon theme, an original Highlife-inspired demo 
 
 **Public frontend:** https://rajeshwar01-01.github.io/gana-music-app/
 
+## December 7 web update
+
+Use **Search on Spotify** to find a track, album, or playlist. Copy its link or Spotify URI into AfroVibe. You can paste multiple entries at once, and AfroVibe skips duplicates. Saved entries have an official Spotify player, a link back to Spotify, and an **Add to playlist** button. Link import works without a separate Spotify developer account.
+
 ## Frontend
 
 The app is a single HTML page. It supports local audio, likes, search and filters, official YouTube embeds, official Spotify track/album/playlist embeds, and local playlists. Two Spotify-curated Ghana playlists and four tracks from the owner’s Spotify playlists are featured for all visitors. Visitors can add featured or pasted Spotify links to AfroVibe playlists, then export streaming links as JSON to share.
